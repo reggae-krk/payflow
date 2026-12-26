@@ -1,0 +1,23 @@
+# Settings that are not secret. Passwords live in the payflow-secrets Secret.
+# Running pods do not pick up changes made here. After editing, run:
+#   kubectl rollout restart deployment/api
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: payflow-config
+data:
+  DB_HOST: postgres # name of the Postgres Service
+  DB_PORT: "5432"
+  DB_USER: payflow
+  DB_NAME: payflow
+  # Per pod. 2 API pods x 10 = 20, or 30 for a moment during a rolling update.
+  # Postgres allows 100 (3 of them reserved for the superuser).
+  DB_MAX_CONNS: "10"
+  HEALTH_TIMEOUT: 2s
+  LOGREG_TIMEOUT: 3s
+  REQUEST_TIMEOUT: 5s
+  # Counted in memory, so each pod has its own limit: 2 pods allow up to twice as much.
+  RATE_LIMIT_INTERVAL: 12s
+  RATE_LIMIT_BURST: "5"
+  RATE_LIMIT_CLEANUP_INTERVAL: 1m
+  RATE_LIMIT_IDLE_TTL: 3m
