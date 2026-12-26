@@ -1,0 +1,63 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: api
+  template:
+    metadata:
+      labels:
+        app: api
+    spec:
+      containers:
+        - name: api
+          image: payflow-api:0.1.0 # local image: run `kind load docker-image` first
+          ports:
+            - containerPort: 8080
+          env:
+            - name: DB_HOST
+              value: postgres # name of the Postgres Service
+            - name: DB_PORT
+              value: "5432"
+            - name: DB_USER
+              value: payflow
+            - name: DB_NAME
+              value: payflow
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: payflow-secrets
+                  key: DB_PASSWORD
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: payflow-secrets
+                  key: JWT_SECRET
+            # Same values as docker-compose.yml
+            - name: HEALTH_TIMEOUT
+              value: 2s
+            - name: LOGREG_TIMEOUT
+              value: 3s
+            - name: REQUEST_TIMEOUT
+              value: 5s
+            - name: RATE_LIMIT_INTERVAL
+              value: 12s
+            - name: RATE_LIMIT_BURST
+              value: "5"
+            - name: RATE_LIMIT_CLEANUP_INTERVAL
+              value: 1m
+            - name: RATE_LIMIT_IDLE_TTL
+              value: 3m
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: api
+spec:
+  selector:
+    app: api
+  ports:
+    - port: 8080
