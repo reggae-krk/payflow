@@ -12,11 +12,16 @@ spec:
       labels:
         app: api
     spec:
+      terminationGracePeriodSeconds: 35 # 5 s preStop + 25 s shutdownTimeout in main.go + 5 s spare
       containers:
         - name: api
           image: payflow-api:0.2.0 # local image: run `kind load docker-image` first
           ports:
             - containerPort: 8080
+          lifecycle:
+            preStop: # keep serving for 5 s, until the Service stops sending new requests here
+              sleep:
+                seconds: 5
           readinessProbe: # fails -> no traffic, the pod keeps running
             httpGet:
               path: /health # pings the database
