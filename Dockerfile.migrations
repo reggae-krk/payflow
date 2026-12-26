@@ -1,0 +1,3 @@
+# Carries the SQL files, so each image tag is one exact set of migrations.
+FROM migrate/migrate:v4.20.1
+COPY migrations/*.sql /migrations/
