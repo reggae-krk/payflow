@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"net/http"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -16,6 +17,12 @@ func SetupRouter(ctx context.Context, timeoutCfg config.TimeoutConfig, rateLimit
 	server := gin.Default()
 	_ = server.SetTrustedProxies(nil) // nil cannot fail
 
+	// Liveness: only says that the process answers. It must not check the database,
+	// or a database outage would make Kubernetes restart every API pod.
+	server.GET("/live", func(c *gin.Context) {
+		c.JSON(http.StatusOK, gin.H{"status": "ok"})
+	})
+	// Readiness: pings the database.
 	server.GET("/health", timeoutMiddleware(timeoutCfg.Health), healthHandler)
 
 	registerRoutes(ctx, server, timeoutCfg, rateLimiterCfg, userHandler, accountHandler, registrationHandler)
