@@ -1,0 +1,30 @@
+# Runs the database migrations once per deploy, separately from the API pods.
+# A Job cannot be edited, so remove the old one before running a new version:
+#   kubectl delete job migrate --ignore-not-found
+#   kubectl apply -f deploy/k8s/migrate-job.yaml
+#   kubectl wait --for=condition=complete job/migrate --timeout=120s
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: migrate
+spec:
+  backoffLimit: 4 # retries, e.g. while Postgres is still starting
+  template:
+    metadata:
+      labels:
+        app: migrate
+    spec:
+      restartPolicy: Never # a failed attempt keeps its pod, so its logs stay readable
+      containers:
+        - name: migrate
+          image: payflow-migrations:0.1.0 # local image: run `kind load docker-image` first
+          env:
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: payflow-secrets
+                  key: DB_PASSWORD
+          args:
+            - -path=/migrations
+            - -database=postgres://payflow:$(DB_PASSWORD)@postgres:5432/payflow?sslmode=disable
+            - up
