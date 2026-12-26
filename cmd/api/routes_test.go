@@ -115,6 +115,21 @@ func TestRoutesHealthEndpoint(t *testing.T) {
 	assert.Contains(t, responseRecorder.Body.String(), "ok")
 }
 
+func TestRoutesLiveEndpointDoesNotDependOnHealth(t *testing.T) {
+	dbDown := func(c *gin.Context) {
+		c.Status(http.StatusServiceUnavailable)
+	}
+	router := SetupRouter(t.Context(), getTimeoutCfg(), getLimiterCfg(), &fakeUserHandler{}, &fakeAccountHandler{}, &fakeRegistrationHandler{}, dbDown)
+
+	health := httptest.NewRecorder()
+	router.ServeHTTP(health, httptest.NewRequest(http.MethodGet, "/health", nil))
+	require.Equal(t, http.StatusServiceUnavailable, health.Code)
+
+	live := httptest.NewRecorder()
+	router.ServeHTTP(live, httptest.NewRequest(http.MethodGet, "/live", nil))
+	require.Equal(t, http.StatusOK, live.Code)
+}
+
 func TestRoutesRegisterEndpoint(t *testing.T) {
 	ft := getTimeoutCfg()
 	rl := getLimiterCfg()

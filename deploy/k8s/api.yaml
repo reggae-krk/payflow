@@ -14,9 +14,29 @@ spec:
     spec:
       containers:
         - name: api
-          image: payflow-api:0.1.0 # local image: run `kind load docker-image` first
+          image: payflow-api:0.2.0 # local image: run `kind load docker-image` first
           ports:
             - containerPort: 8080
+          readinessProbe: # fails -> no traffic, the pod keeps running
+            httpGet:
+              path: /health # pings the database
+              port: 8080
+            periodSeconds: 5
+            timeoutSeconds: 3 # above HEALTH_TIMEOUT (2s), so we get the 503 and not a probe timeout
+            failureThreshold: 2
+          livenessProbe: # fails -> the container is restarted
+            httpGet:
+              path: /live # must not check the database
+              port: 8080
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          resources:
+            requests: # reserved for the pod
+              cpu: 100m
+              memory: 64Mi
+            limits: # above this the container is killed; no CPU limit, it would only slow down bcrypt
+              memory: 256Mi
           envFrom:
             - configMapRef:
                 name: payflow-config
