@@ -1,0 +1,64 @@
+# Dev-only database: one replica, no backups.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: postgres-data
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgres
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate # stop the old pod first: two Postgres pods must never share one data directory
+  selector:
+    matchLabels:
+      app: postgres
+  template:
+    metadata:
+      labels:
+        app: postgres
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:16-alpine
+          ports:
+            - containerPort: 5432
+          env:
+            - name: POSTGRES_USER
+              value: payflow
+            - name: POSTGRES_DB
+              value: payflow
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: payflow-secrets
+                  key: DB_PASSWORD
+          readinessProbe:
+            exec:
+              # -h 127.0.0.1: during first init Postgres listens only on the socket, so it is not ready yet
+              command: ["pg_isready", "-h", "127.0.0.1", "-U", "payflow"]
+            periodSeconds: 5
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: postgres-data
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres # the API connects to this name (DB_HOST=postgres)
+spec:
+  selector:
+    app: postgres
+  ports:
+    - port: 5432

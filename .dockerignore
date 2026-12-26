@@ -1,0 +1,14 @@
+# Secrets: must never reach a build layer
+.env
+*.env
+
+# Not needed to build the binaries
+.git
+.github
+.antigravity
+.claude
+.vscode
+deploy
+docs
+test-api-requests
+*.md
