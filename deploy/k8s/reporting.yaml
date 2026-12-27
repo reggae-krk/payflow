@@ -1,0 +1,54 @@
+# Read-only gRPC service. It has no authorization, so it is reachable only inside the cluster.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: reporting
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: reporting
+  template:
+    metadata:
+      labels:
+        app: reporting
+    spec:
+      terminationGracePeriodSeconds: 35 # 5 s preStop + 25 s shutdownTimeout in main.go + 5 s spare
+      containers:
+        - name: reporting
+          image: payflow-reporting:0.1.0 # local image: run `kind load docker-image` first
+          ports:
+            - containerPort: 50051
+          lifecycle:
+            preStop: # keep serving for 5 s, until the Service stops sending new requests here
+              sleep:
+                seconds: 5
+          readinessProbe: # only checks that the port is open: the service has no gRPC health check yet
+            tcpSocket:
+              port: 50051
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 128Mi
+          envFrom:
+            - configMapRef:
+                name: payflow-config
+          env:
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: payflow-secrets
+                  key: DB_PASSWORD
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: reporting
+spec:
+  selector:
+    app: reporting
+  ports:
+    - port: 50051
