@@ -232,6 +232,8 @@ problem at once; it never starts half-configured.
 | `RATE_LIMIT_BURST` | API | no | `3` | Bucket size: requests allowed at once before the interval applies; must be > 0 |
 | `RATE_LIMIT_CLEANUP_INTERVAL` | API | yes | — | How often idle IPs are removed from memory |
 | `RATE_LIMIT_IDLE_TTL` | API | yes | — | An IP unseen for this long is removed; keep it >= `INTERVAL × BURST` |
+| `LOGIN_FAILURE_LIMIT` | API | no | `10` | Failed logins allowed at once for each email; must be > 0 |
+| `LOGIN_FAILURE_INTERVAL` | API | no | `1m` | After that, one more attempt per interval |
 | `DB_HOST` | both | no | `localhost` | |
 | `DB_PORT` | both | no | `5432` | |
 | `DB_USER` | both | no | `payflow` | |
@@ -259,6 +261,21 @@ Timeouts and rate limiter durations are Go durations (`500ms`, `3s`, `1m`) and m
   or ingress, its address must be added as a trusted proxy.
 - The limiter lives in process memory: each API instance counts separately. A global limit would
   need a shared counter (e.g. Redis).
+
+### Failed logins per email
+
+The limit per IP does not stop an attacker who guesses one password from many IPs, so `/login`
+also limits **failed** attempts per email: `LOGIN_FAILURE_LIMIT` at once, then one more every
+`LOGIN_FAILURE_INTERVAL`.
+
+- Over the limit the API returns `429` with `Retry-After`, also for the correct password.
+  Otherwise the attacker could keep guessing.
+- A successful login clears the counter. A database error returns `500` and does not count.
+- The answer is the same for emails without an account.
+- **Trade-off:** somebody can block another person's login on purpose. There is no permanent lock:
+  the owner gets a new attempt within one interval after the attack stops. A second factor (MFA)
+  would be the next step.
+- This counter is also per API instance: with 2 instances an attacker gets up to 20 attempts.
 
 ## Timeouts and graceful shutdown
 
@@ -422,8 +439,7 @@ Includes both unit tests (fake `db.Querier`, no database required) and integrati
   `X-Idempotency-Key` returns `409 Conflict` instead of the original transfer (TODO PF-14.1).
 - Emails are not normalised (no lowercase/trim), so `User@x.com` and `user@x.com` can register
   as two different users.
-- Rate limiting covers only `/register` and `/login`, per IP and per instance. There is no
-  per-account (email) limit yet, so an attacker who rotates IPs is not stopped.
+- Rate limiting covers only `/register` and `/login`, and each instance counts separately.
 - CI (GitHub Actions, `.github/workflows/ci.yml`) runs build, vet, `golangci-lint`, `go test -race`
   and `docker compose build` on pushes and PRs to `main`. The lint step is currently non-blocking
   (`continue-on-error: true`).

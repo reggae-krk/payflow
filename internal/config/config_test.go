@@ -4,6 +4,7 @@ import (
 	"os"
 	"runtime"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -60,6 +61,32 @@ func TestLoadReportsAllErrors(t *testing.T) {
 
 	for _, want := range []string{"DB_MAX_CONNS", "JWT_SECRET", "HEALTH_TIMEOUT", "LOGREG_TIMEOUT", "REQUEST_TIMEOUT"} {
 		assert.ErrorContains(t, err, want)
+	}
+}
+
+func TestLoadRateLimiterConfigLoginLimit(t *testing.T) {
+	setRequired := func(t *testing.T) {
+		t.Setenv("RATE_LIMIT_INTERVAL", "12s")
+		t.Setenv("RATE_LIMIT_CLEANUP_INTERVAL", "1m")
+		t.Setenv("RATE_LIMIT_IDLE_TTL", "3m")
+		unsetEnv(t, "RATE_LIMIT_BURST", "LOGIN_FAILURE_LIMIT", "LOGIN_FAILURE_INTERVAL")
+	}
+
+	t.Run("defaults", func(t *testing.T) {
+		setRequired(t)
+		cfg, err := LoadRateLimiterConfig()
+		require.NoError(t, err)
+		assert.EqualValues(t, 10, cfg.LoginLimit)
+		assert.Equal(t, time.Minute, cfg.LoginInterval)
+	})
+
+	for key, val := range map[string]string{"LOGIN_FAILURE_LIMIT": "0", "LOGIN_FAILURE_INTERVAL": "0s"} {
+		t.Run(key+"="+val, func(t *testing.T) {
+			setRequired(t)
+			t.Setenv(key, val)
+			_, err := LoadRateLimiterConfig()
+			assert.ErrorContains(t, err, key)
+		})
 	}
 }
 

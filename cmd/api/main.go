@@ -102,7 +102,8 @@ func serve(ctx context.Context, srv *http.Server, lis net.Listener, timeout time
 func router(ctx context.Context, pool *pgxpool.Pool, cfgT config.TimeoutConfig, cfgR config.RateLimiterConfig) *gin.Engine {
 	usersRepo := users.NewUserRepository(pool)
 	usersService := users.NewService(usersRepo)
-	usersHandler := users.NewHandler(usersService)
+	loginLimiter := users.NewLoginLimiter(ctx, cfgR.LoginLimit, cfgR.LoginInterval, cfgR.CleanupTime)
+	usersHandler := users.NewHandler(usersService, loginLimiter)
 
 	accountRepo := wallet.NewAccountRepository(pool)
 	accountService := wallet.NewTransactionalService(accountRepo, pool)

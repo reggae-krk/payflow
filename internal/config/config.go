@@ -30,6 +30,10 @@ type RateLimiterConfig struct {
 	Burst       int32
 	CleanupTime time.Duration
 	IdleTTL     time.Duration
+
+	// Failed logins per email.
+	LoginLimit    int32
+	LoginInterval time.Duration
 }
 
 type Config struct {
@@ -88,18 +92,26 @@ func LoadRateLimiterConfig() (RateLimiterConfig, error) {
 	cleanup, errCleanup := getEnvTime("RATE_LIMIT_CLEANUP_INTERVAL")
 	idleTTL, errIdle := getEnvTime("RATE_LIMIT_IDLE_TTL")
 
-	if errLimit != nil || errBucket != nil || errCleanup != nil || errIdle != nil {
-		return RateLimiterConfig{}, errors.Join(errLimit, errBucket, errCleanup, errIdle)
+	loginLimit, errLoginLimit := getEnvInt32("LOGIN_FAILURE_LIMIT", 10)
+	loginInterval, errLoginInterval := getEnvTimeOr("LOGIN_FAILURE_INTERVAL", time.Minute)
+
+	if err := errors.Join(errLimit, errBucket, errCleanup, errIdle, errLoginLimit, errLoginInterval); err != nil {
+		return RateLimiterConfig{}, err
 	}
 
 	if burst <= 0 {
 		return RateLimiterConfig{}, fmt.Errorf("RATE_LIMIT_BURST=%d must be greater than 0", burst)
 	}
+	if loginLimit <= 0 {
+		return RateLimiterConfig{}, fmt.Errorf("LOGIN_FAILURE_LIMIT=%d must be greater than 0", loginLimit)
+	}
 
 	return RateLimiterConfig{Interval: interval,
-		Burst:       burst,
-		CleanupTime: cleanup,
-		IdleTTL:     idleTTL,
+		Burst:         burst,
+		CleanupTime:   cleanup,
+		IdleTTL:       idleTTL,
+		LoginLimit:    loginLimit,
+		LoginInterval: loginInterval,
 	}, nil
 }
 
@@ -150,6 +162,13 @@ func getEnvTime(key string) (time.Duration, error) {
 		return duration, nil
 	}
 	return 0, fmt.Errorf("%s not found in env vars", key)
+}
+
+func getEnvTimeOr(key string, fallback time.Duration) (time.Duration, error) {
+	if _, ok := os.LookupEnv(key); !ok {
+		return fallback, nil
+	}
+	return getEnvTime(key)
 }
 
 func getEnvInt32(key string, fallback int32) (int32, error) {

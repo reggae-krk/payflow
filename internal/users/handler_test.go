@@ -36,7 +36,7 @@ func TestHandlerLoginValidRequest(t *testing.T) {
 			Email: "test@example.com",
 		},
 	}
-	h := NewHandler(fakeSvc)
+	h := NewHandler(fakeSvc, newTestLimiter(t))
 
 	responseRecorder := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(responseRecorder)
@@ -54,7 +54,7 @@ func TestHandlerLoginValidRequest(t *testing.T) {
 
 func TestHandlerLoginInvalidJSON(t *testing.T) {
 	fakeSvc := &fakeService{}
-	h := NewHandler(fakeSvc)
+	h := NewHandler(fakeSvc, newTestLimiter(t))
 
 	responseRecorder := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(responseRecorder)
@@ -74,7 +74,7 @@ func TestHandlerLoginUnauthorized(t *testing.T) {
 		registerUser: nil,
 		registerErr:  ErrInvalidCredentials,
 	}
-	h := NewHandler(fakeSvc)
+	h := NewHandler(fakeSvc, newTestLimiter(t))
 
 	responseRecorder := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(responseRecorder)

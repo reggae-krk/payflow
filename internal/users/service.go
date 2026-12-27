@@ -3,6 +3,7 @@ package users
 import (
 	"context"
 	"errors"
+	"fmt"
 )
 
 var ErrInvalidCredentials = errors.New("invalid email or password")
@@ -56,7 +57,11 @@ func (s *service) Login(ctx context.Context, email, password string) (*User, err
 	existing, err := s.repo.GetByEmail(ctx, email)
 
 	if err != nil {
-		return nil, ErrInvalidCredentials
+		// Only "no such user" means wrong credentials. A database error must stay a database error.
+		if errors.Is(err, ErrNoRows) {
+			return nil, ErrInvalidCredentials
+		}
+		return nil, fmt.Errorf("get user by email: %w", err)
 	}
 
 	if !VerifyPassword(existing.PasswordHash, password) {
