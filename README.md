@@ -271,7 +271,8 @@ also limits **failed** attempts per email: `LOGIN_FAILURE_LIMIT` at once, then o
 - Over the limit the API returns `429` with `Retry-After`, also for the correct password.
   Otherwise the attacker could keep guessing.
 - A successful login clears the counter. A database error returns `500` and does not count.
-- The answer is the same for emails without an account.
+- The answer is the same for emails without an account, and it takes the same time: the API then
+  checks the password against a fake hash. `/register` still shows that an email is taken (`409`).
 - **Trade-off:** somebody can block another person's login on purpose. There is no permanent lock:
   the owner gets a new attempt within one interval after the attack stops. A second factor (MFA)
   would be the next step.

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/assert"
+	"golang.org/x/crypto/bcrypt"
 )
 
 func TestServiceRegisterValidUser(t *testing.T) {
@@ -171,4 +172,35 @@ func TestServiceLoginUnknownEmailIsInvalidCredentials(t *testing.T) {
 	_, err := service.Login(context.Background(), "nobody@example.com", "StrongP@ss1")
 
 	assert.ErrorIs(t, err, ErrInvalidCredentials)
+}
+
+func TestServiceLoginTakesTheSameTimeForUnknownEmail(t *testing.T) {
+	service := NewService(NewFakeUserRepository())
+	_, err := service.Register(context.Background(), "test@example.com", "StrongP@ss1")
+	assert.NoError(t, err)
+
+	// The fastest of 5 runs: other work on the machine can only make a run slower.
+	fastest := func(email string) time.Duration {
+		best := time.Hour
+		for range 5 {
+			start := time.Now()
+			_, err := service.Login(context.Background(), email, "WrongP@ss1")
+			best = min(best, time.Since(start))
+			assert.ErrorIs(t, err, ErrInvalidCredentials)
+		}
+		return best
+	}
+	known, unknown := fastest("test@example.com"), fastest("nobody@example.com")
+	t.Logf("known %v, unknown %v", known, unknown)
+
+	// Without the fake check the unknown email is thousands of times faster.
+	assert.Greater(t, unknown, known/2)
+	assert.Less(t, unknown, known*2)
+}
+
+func TestFakeHashCostsAsMuchAsARealOne(t *testing.T) {
+	cost, err := bcrypt.Cost([]byte(fakeHash))
+
+	assert.NoError(t, err)
+	assert.Equal(t, bcrypt.DefaultCost, cost)
 }
