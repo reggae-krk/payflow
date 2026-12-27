@@ -43,6 +43,8 @@ services:
             RATE_LIMIT_BURST: ${RATE_LIMIT_BURST:-5}
             RATE_LIMIT_CLEANUP_INTERVAL: ${RATE_LIMIT_CLEANUP_INTERVAL:-1m}
             RATE_LIMIT_IDLE_TTL: ${RATE_LIMIT_IDLE_TTL:-3m} # >= INTERVAL * BURST, or a removed IP gets a full bucket early
+            LOGIN_FAILURE_LIMIT: ${LOGIN_FAILURE_LIMIT:-10} # failed logins per email, then 1 per interval
+            LOGIN_FAILURE_INTERVAL: ${LOGIN_FAILURE_INTERVAL:-1m}
         depends_on:
             postgres:
                 condition: service_healthy

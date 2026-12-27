@@ -1,8 +1,11 @@
 package users
 
 import (
-	// "errors"
+	"errors"
+	"log"
+	"math"
 	"net/http"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
 	"github.com/reggae-krk/payflow/internal/auth"
@@ -14,10 +17,11 @@ type UserHandler interface {
 
 type handler struct {
 	service UserService
+	limiter *LoginLimiter
 }
 
-func NewHandler(service UserService) *handler {
-	return &handler{service: service}
+func NewHandler(service UserService, limiter *LoginLimiter) *handler {
+	return &handler{service: service, limiter: limiter}
 }
 
 type loginRequest struct {
@@ -33,12 +37,26 @@ func (h *handler) Login(c *gin.Context) {
 		return
 	}
 
+	// The answer is the same for emails without an account, so it does not show who has one.
+	if wait, ok := h.limiter.Take(req.Email); !ok {
+		c.Header("Retry-After", strconv.Itoa(max(1, int(math.Ceil(wait.Seconds())))))
+		c.JSON(http.StatusTooManyRequests, gin.H{"error": "too many failed login attempts, try again later"})
+		return
+	}
+
 	user, err := h.service.Login(c.Request.Context(), req.Email, req.Password)
 
-	if err != nil {
+	if errors.Is(err, ErrInvalidCredentials) {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": err.Error()})
 		return
 	}
+	if err != nil {
+		h.limiter.GiveBack(req.Email) // our fault, not a wrong password
+		log.Printf("login: %v", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal server error"})
+		return
+	}
+	h.limiter.Reset(req.Email)
 
 	token, err := auth.GenerateToken(user.Id)
 

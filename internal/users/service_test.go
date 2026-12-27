@@ -2,6 +2,7 @@ package users
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -143,4 +144,31 @@ func TestServiceLoginInvalidUser(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error, got nil")
 	}
+}
+
+type brokenRepository struct {
+	*fakeUserRepository
+	err error
+}
+
+func (r brokenRepository) GetByEmail(context.Context, string) (*User, error) {
+	return nil, r.err
+}
+
+func TestServiceLoginDatabaseErrorIsNotInvalidCredentials(t *testing.T) {
+	dbErr := errors.New("connection refused")
+	service := NewService(brokenRepository{NewFakeUserRepository(), dbErr})
+
+	_, err := service.Login(context.Background(), "test@example.com", "StrongP@ss1")
+
+	assert.ErrorIs(t, err, dbErr)
+	assert.NotErrorIs(t, err, ErrInvalidCredentials)
+}
+
+func TestServiceLoginUnknownEmailIsInvalidCredentials(t *testing.T) {
+	service := NewService(NewFakeUserRepository())
+
+	_, err := service.Login(context.Background(), "nobody@example.com", "StrongP@ss1")
+
+	assert.ErrorIs(t, err, ErrInvalidCredentials)
 }
