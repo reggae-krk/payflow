@@ -59,6 +59,7 @@ func (s *service) Login(ctx context.Context, email, password string) (*User, err
 	if err != nil {
 		// Only "no such user" means wrong credentials. A database error must stay a database error.
 		if errors.Is(err, ErrNoRows) {
+			VerifyPassword(fakeHash, password) // same time as for a real account
 			return nil, ErrInvalidCredentials
 		}
 		return nil, fmt.Errorf("get user by email: %w", err)
