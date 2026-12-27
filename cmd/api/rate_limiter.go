@@ -72,13 +72,14 @@ func RateLimiter(ctx context.Context, rateLimiterCfg config.RateLimiterConfig) g
 		ip := c.ClientIP()
 
 		limiter := myVisitors.getVisitor(ip)
-		reserv := limiter.Reserve()
-		if reserv.Delay() > 0 {
-			c.Header("Retry-After", strconv.Itoa(int(math.Ceil(reserv.Delay().Seconds()))))
+		// Allow takes a token only when one is available. Reserve + Cancel is not enough here:
+		// with parallel requests Cancel does not give every token back, and the wait grows.
+		if !limiter.Allow() {
+			wait := (1 - limiter.Tokens()) * rateLimiterCfg.Interval.Seconds()
+			c.Header("Retry-After", strconv.Itoa(max(1, int(math.Ceil(wait)))))
 			c.AbortWithStatusJSON(http.StatusTooManyRequests, gin.H{
 				"error": "rate limit exceeded",
 			})
-			reserv.Cancel()
 			return
 		}
 		c.Next()
